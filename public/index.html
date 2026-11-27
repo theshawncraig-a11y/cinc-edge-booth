@@ -23,8 +23,8 @@
           <form method="post" action="/logout" class="sign-out"><button type="submit">Sign out</button></form>
         </div>
         <div class="event-title">
-          <p class="eyebrow">Bay Area</p>
-          <h1 id="home-title" tabindex="-1">Tom Ferry<br><span>The Edge</span></h1>
+          <p class="eyebrow">Tom Ferry · Bay Area</p>
+          <h1 id="home-title" tabindex="-1">The <span>Edge</span></h1>
         </div>
       </header>
       <div class="home-body">
@@ -35,60 +35,67 @@
         </div>
         <section class="event-info" aria-labelledby="event-info-title">
           <h2 id="event-info-title">Event details</h2>
-          <div class="event-logistics">
-            <div class="event-date" aria-hidden="true"><span>Dec</span><strong>01</strong></div>
+          <dl class="event-logistics">
             <div>
-              <p class="event-day"><time datetime="2026-12-01">Tuesday, December 1, 2026</time></p>
-              <p>8:30 AM–4:00 PM Pacific</p>
+              <dt>When</dt>
+              <dd><time datetime="2026-12-01">Tuesday, December 1, 2026</time><span>8:30 AM–4:00 PM Pacific</span></dd>
             </div>
-          </div>
-          <address>
-            <strong>San Francisco Airport Marriott Waterfront</strong>
-            <span>1800 Old Bayshore Highway, Burlingame, CA 94010</span>
-          </address>
+            <div>
+              <dt>Where</dt>
+              <dd>
+                <address>
+                  <strong>San Francisco Airport Marriott Waterfront</strong>
+                  <span>1800 Old Bayshore Highway, Burlingame, CA 94010</span>
+                </address>
+              </dd>
+            </div>
+          </dl>
           <a class="text-action" href="https://www.success.events/events/tom-ferry-the-edge-bay-area-2026-12-01" target="_blank" rel="noopener">View event listing</a>
         </section>
         <p class="preview-note" data-preview hidden>Local preview · saves stay on this device</p>
       </div>
     </section>
 
-    <section class="screen" data-screen="contact" aria-labelledby="contact-title" hidden>
-      <header class="screen-head dark">
+    <section class="screen contact" data-screen="contact" aria-labelledby="contact-title" hidden>
+      <header class="screen-head">
         <button type="button" class="back" data-back="home">Back</button>
         <p class="eyebrow" data-contact-kind>Book Appointment</p>
         <h2 class="screen-title" id="contact-title" tabindex="-1">Attendee details</h2>
       </header>
-      <div class="panel">
+      <div class="contact-panel">
         <form id="contact-form" novalidate>
-          <p class="muted">Type in any field to find an attendee. All contact fields are optional.</p>
-          <div class="contact-fields">
-            <div class="name-fields" data-field-group>
-              <label>First name <input name="firstName" autocomplete="off" maxlength="254"></label>
-              <label>Last name <input name="lastName" autocomplete="off" maxlength="254"></label>
+          <div class="panel contact-body">
+            <p class="muted">Type to find an attendee. All fields are optional.</p>
+            <div class="contact-fields">
+              <div class="name-fields" data-field-group>
+                <label>First name <input name="firstName" autocomplete="off" maxlength="254"></label>
+                <label>Last name <input name="lastName" autocomplete="off" maxlength="254"></label>
+              </div>
+              <label data-field-group>Phone <input name="phone" type="tel" autocomplete="off" maxlength="60"></label>
+              <label data-field-group>Email <input name="email" type="email" autocomplete="off" maxlength="254"></label>
+              <label data-field-group>Team name <input name="team" autocomplete="off" maxlength="254"></label>
+              <div class="matches" data-matches hidden></div>
             </div>
-            <label data-field-group>Phone <input name="phone" type="tel" autocomplete="off" maxlength="60"></label>
-            <label data-field-group>Team name <input name="team" autocomplete="off" maxlength="254"></label>
-            <label data-field-group>Email <input name="email" type="email" autocomplete="off" maxlength="254"></label>
-            <div class="matches" data-matches hidden></div>
+            <p class="muted form-note" data-lookup-status role="status"></p>
           </div>
-          <p class="muted form-note" data-lookup-status role="status"></p>
-          <p class="error" data-contact-error role="alert" hidden></p>
-          <button type="submit" class="action action-primary" data-contact-next>Choose a time</button>
+          <div class="contact-footer">
+            <p class="error" data-contact-error role="alert" hidden></p>
+            <button type="submit" class="action action-primary" data-contact-next>Choose a time</button>
+          </div>
         </form>
       </div>
     </section>
 
     <section class="screen schedule" data-screen="schedule" aria-labelledby="schedule-title" hidden>
       <form id="schedule-form" novalidate>
-        <header class="screen-head schedule-head dark">
+        <header class="screen-head schedule-head">
           <button type="button" class="back" data-back="contact">Back</button>
           <h2 class="screen-title" id="schedule-title" tabindex="-1">Choose a time</h2>
           <p class="attendee-name" data-attendee-name hidden></p>
+        </header>
+        <section class="date-panel dark" aria-label="Appointment date">
           <div class="selected-day">
-            <div>
-              <span class="selected-weekday" data-weekday></span>
-              <strong class="selected-date" data-selected-date></strong>
-            </div>
+            <div class="date-display"><span class="selected-weekday" data-weekday></span><strong class="selected-date" data-selected-date></strong></div>
             <button type="button" class="calendar-action" data-picker="calendar">Calendar</button>
           </div>
           <div class="week-header">
@@ -99,7 +106,7 @@
             </div>
           </div>
           <div class="dates" role="group" aria-label="Quick dates"></div>
-        </header>
+        </section>
 
         <div class="panel schedule-panel">
           <input type="hidden" name="date">
@@ -144,7 +151,7 @@
     </section>
 
     <section class="screen records" data-screen="records" aria-labelledby="records-title" hidden>
-      <header class="screen-head dark">
+      <header class="screen-head records-head">
         <button type="button" class="back" data-back="home">Back</button>
         <h2 class="screen-title" id="records-title" tabindex="-1">Records</h2>
         <div class="record-tabs" role="group" aria-label="Record type">
@@ -158,25 +165,30 @@
           <a class="action action-secondary" data-export href="/api/records/export?type=appointment" download hidden>Export CSV</a>
           <button class="action action-secondary" type="button" data-share hidden>Share spreadsheet</button>
         </div>
-        <p class="muted records-message" role="status" data-records-message></p>
-        <button type="button" class="text-action" data-records-retry hidden>Try again</button>
+        <div class="records-state" data-records-state hidden>
+          <p class="records-message" role="status" data-records-message></p>
+          <button type="button" class="text-action" data-records-retry hidden>Try again</button>
+        </div>
         <div data-record-list></div>
       </div>
     </section>
 
     <section class="screen" data-screen="done" aria-labelledby="done-title" hidden>
-      <header class="screen-head dark">
-        <img class="logo" src="/cinc.png" alt="CINC" width="92" height="32">
-        <h2 class="screen-title" id="done-title" tabindex="-1">Appointment saved</h2>
-      </header>
+      <header class="brand-bar done-brand dark"><img class="logo" src="/cinc.png" alt="CINC" width="92" height="32"></header>
       <div class="panel done-panel">
         <div class="confirmation-mark" aria-hidden="true">✓</div>
+        <h2 class="screen-title" id="done-title" tabindex="-1">Appointment saved</h2>
         <div class="heading">
           <p class="saved-time" data-saved-time hidden></p>
           <p class="muted" data-saved-detail></p>
         </div>
-        <button type="button" class="action action-primary" data-back="home">Back to booth home</button>
-        <button type="button" class="action action-secondary" data-open-records>View Records</button>
+        <div class="done-actions">
+          <button type="button" class="action action-primary" data-start="appointment" data-repeat>Book another appointment</button>
+          <div class="home-actions">
+            <button type="button" class="action action-secondary" data-back="home">Booth home</button>
+            <button type="button" class="action action-secondary" data-open-records>View Records</button>
+          </div>
+        </div>
       </div>
     </section>
   </main>

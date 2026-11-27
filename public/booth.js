@@ -43,6 +43,17 @@ let isSaving = false;
 
 select(".preview-note").hidden = !isLocalPreview;
 
+const visualViewport = window.visualViewport;
+if (visualViewport) {
+  const updateKeyboard = () => {
+    const editingContact = contact.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+    document.body.toggleAttribute("data-keyboard", editingContact && window.innerHeight - visualViewport.height > 120);
+  };
+  visualViewport.addEventListener("resize", updateKeyboard);
+  contact.addEventListener("focusin", updateKeyboard);
+  contact.addEventListener("focusout", () => requestAnimationFrame(updateKeyboard));
+}
+
 function formatZone(value) {
   return zoneNames.get(value) || (value || "").replaceAll("_", " ").replaceAll("/", " / ");
 }
@@ -177,6 +188,12 @@ function shiftWeek(direction) {
 function formatTime(value) {
   const selected = new Date(`2000-01-01T${value}:00Z`);
   return Number.isNaN(selected.getTime()) ? "" : times.format(selected);
+}
+
+function chooseTime(value) {
+  time.value = value;
+  clearError(scheduleError);
+  renderSummary();
 }
 
 function renderSummary() {
@@ -401,8 +418,7 @@ timeForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const customTime = timeForm.elements.customTime.value;
   if (!formatTime(customTime)) return;
-  time.value = customTime;
-  renderSummary();
+  chooseTime(customTime);
   select('[data-dialog="time"]').close();
 });
 zoneSearch.addEventListener("input", renderZones);
@@ -413,8 +429,7 @@ all("[data-rep]").forEach((button) => button.addEventListener("click", () => {
   select('[data-dialog="staff"]').close();
 }));
 timeButtons.forEach((button) => button.addEventListener("click", () => {
-  time.value = button.dataset.time;
-  renderSummary();
+  chooseTime(button.dataset.time);
 }));
 
 async function save(form, errorBox) {
@@ -437,6 +452,9 @@ async function save(form, errorBox) {
     const result = await post("/api/records", { ...fields, ...scheduleFields, id, kind, attendeeId }, AbortSignal.timeout(55_000));
     if (result.status !== "saved") throw new Error("Couldn’t confirm the save. Please try again.");
     select("#done-title").textContent = appointment ? "Appointment saved" : "Lead saved";
+    const repeat = select("[data-repeat]");
+    repeat.dataset.start = kind;
+    repeat.textContent = appointment ? "Book another appointment" : "Add another lead";
     select("[data-saved-time]").textContent = selectedDateTime;
     select("[data-saved-time]").hidden = !appointment;
     select("[data-saved-detail]").textContent = isLocalPreview

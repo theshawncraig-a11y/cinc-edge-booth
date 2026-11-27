@@ -31,6 +31,7 @@ export function setupRecords({ show, openDialog, formatTime, formatZone }) {
   const list = find("[data-record-list]");
   const search = find("[data-record-search]");
   const message = find("[data-records-message]");
+  const state = find("[data-records-state]");
   const retry = find("[data-records-retry]");
   const download = find("[data-export]");
   const share = find("[data-share]");
@@ -42,6 +43,12 @@ export function setupRecords({ show, openDialog, formatTime, formatZone }) {
   let records;
   let spreadsheetUrl;
   let pending;
+
+  function setMessage(text, mode = "empty") {
+    message.textContent = text;
+    state.dataset.state = mode;
+    state.hidden = !text;
+  }
 
   function recordCard(record) {
     const row = element("article", undefined, "record-row");
@@ -82,12 +89,12 @@ export function setupRecords({ show, openDialog, formatTime, formatZone }) {
     const appointment = activeType === "appointment";
     list.replaceChildren();
     if (!filtered.length) {
-      message.textContent = typed.length
+      setMessage(typed.length
         ? "No records match your search."
-        : appointment ? "No appointments recorded yet." : "No leads recorded yet.";
+        : appointment ? "No appointments recorded yet." : "No leads recorded yet.");
       return;
     }
-    message.textContent = "";
+    setMessage("");
     filtered.sort((left, right) => appointment
       ? (left.date + left.time).localeCompare(right.date + right.time)
       : right.savedAt.localeCompare(left.savedAt));
@@ -108,7 +115,7 @@ export function setupRecords({ show, openDialog, formatTime, formatZone }) {
     records = undefined;
     spreadsheetUrl = undefined;
     list.replaceChildren();
-    message.textContent = "Loading records…";
+    setMessage("Loading records…", "loading");
     retry.hidden = true;
     share.hidden = true;
     download.hidden = true;
@@ -126,7 +133,7 @@ export function setupRecords({ show, openDialog, formatTime, formatZone }) {
       render();
     } catch (error) {
       if (request.signal.aborted) return;
-      message.textContent = error.message;
+      setMessage(error.message, "error");
       retry.hidden = false;
     }
   }
