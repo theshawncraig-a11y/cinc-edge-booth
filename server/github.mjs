@@ -31,7 +31,8 @@ function fromBase64(value) {
 }
 
 export function createGitHubStore({
-  repo, token, branch, path = "edge-booth-follow-up.csv", request = fetch,
+  repo, token, branch, path = "edge-booth-follow-up.csv",
+  request = (url, options) => globalThis.fetch(url, options),
   pause = (delay) => new Promise((resolve) => setTimeout(resolve, delay))
 }) {
   if (!/^[a-z\d_.-]+\/[a-z\d_.-]+$/i.test(repo || "") || !token) {
@@ -50,9 +51,17 @@ export function createGitHubStore({
     "user-agent": "CINC-EDGE-Booth",
     "x-github-api-version": "2022-11-28"
   };
-  const call = (url, options = {}) => request(url, {
-    method: "GET", ...options, headers, redirect: "error", signal: AbortSignal.timeout(8000)
-  });
+  async function call(url, options = {}) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8_000);
+    try {
+      return await request(url, {
+        method: "GET", ...options, headers, redirect: "error", signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 
   return {
     async append(record) {

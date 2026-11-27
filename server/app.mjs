@@ -166,7 +166,8 @@ export function createApp({ assets, makeStore, loadAttendees, importAttendees })
       return json({ error: "Page not found." }, 404);
     } catch (error) {
       if (error instanceof InputError) return json({ error: error.message }, 400);
-      console.error(path === "/api/records" ? "Follow-up spreadsheet unavailable" : "Attendee lookup unavailable", error.name);
+      const reason = String(error.message || error.name).replace(/(?:github_pat_|gh[oprsu]_)[\w_]+/gu, "[redacted]").slice(0, 180);
+      console.error(path === "/api/records" ? "Follow-up spreadsheet unavailable" : "Attendee lookup unavailable", reason);
       const message = path === "/api/records"
         ? "Couldn’t save to the follow-up sheet. Check your connection and try again."
         : "Attendee lookup is unavailable. You can enter the details manually.";
