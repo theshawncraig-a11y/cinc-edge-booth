@@ -56,7 +56,7 @@ export function createGitHubStore({
     const timeout = setTimeout(() => controller.abort(), 8_000);
     try {
       return await request(url, {
-        method: "GET", ...options, headers, redirect: "error", signal: controller.signal
+        method: "GET", ...options, headers, redirect: "manual", signal: controller.signal
       });
     } finally {
       clearTimeout(timeout);

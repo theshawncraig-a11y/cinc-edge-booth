@@ -73,6 +73,7 @@ test("GitHub appends both records after concurrent edits and suppresses duplicat
   const encode = (value) => Buffer.from(value).toString("base64");
   const reply = (value, status = 200) => Response.json(value, { status });
   const fetchGitHub = async (url, request) => {
+    assert.equal(request.redirect, "manual");
     const path = new URL(url).pathname;
     if (path === "/repos/example/booth") return reply({ private: true, default_branch: "main" });
     if (request.method === "GET") return reply({ type: "file", sha: String(revision), content: encode(csv) });
