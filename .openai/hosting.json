@@ -1,6 +1,4 @@
 {
   "d1": null,
-  "r2": {
-    "binding": "ATTENDEES"
-  }
+  "r2": "ATTENDEES"
 }
