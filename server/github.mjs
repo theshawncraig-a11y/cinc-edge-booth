@@ -17,6 +17,33 @@ export function recordLine(record) {
   return columns.map(([, key]) => csvCell(record[key])).join(",") + "\r\n";
 }
 
+export function parseRecords(csv) {
+  const [firstLine] = csv.split(/\r?\n/u, 1);
+  if (firstLine.replace(/^\uFEFF/u, "") !== header) throw new Error("Follow-up CSV columns do not match");
+  const cellPattern = /"(?:[^"]|"")*"|[^,"\r\n]*/y;
+  const records = [];
+  let offset = firstLine.length + (csv[firstLine.length] === "\r" ? 2 : 1);
+  while (offset < csv.length) {
+    const cells = [];
+    for (;;) {
+      cellPattern.lastIndex = offset;
+      const [cell] = cellPattern.exec(csv);
+      offset = cellPattern.lastIndex;
+      const value = cell.startsWith('"') ? cell.slice(1, -1).replaceAll('""', '"') : cell;
+      cells.push(value.replace(/^'(?=[\s\uFEFF]*[=+@-])/u, ""));
+      const separator = csv[offset++];
+      if (separator === ",") continue;
+      if (separator === "\r" && csv[offset] === "\n") offset++;
+      if (separator === "\n" || separator === "\r" || separator === undefined) break;
+      throw new Error("Follow-up CSV contains a malformed cell");
+    }
+    if (cells.length === 1 && cells[0] === "") continue;
+    if (cells.length !== columns.length) throw new Error("Follow-up CSV row has unexpected columns");
+    records.push(Object.fromEntries(columns.map(([, key], index) => [key, cells[index]])));
+  }
+  return records;
+}
+
 function toBase64(text) {
   const bytes = new TextEncoder().encode(text);
   let binary = "";
@@ -63,31 +90,41 @@ export function createGitHubStore({
     }
   }
 
-  return {
-    async append(record) {
-      const repoResponse = await call(repoUrl);
-      if (!repoResponse.ok) throw new Error(`GitHub repository HTTP ${repoResponse.status}`);
-      const repository = await repoResponse.json();
-      if (repository.private !== true) throw new Error("GitHub repository must be private");
-      const ref = branch || repository.default_branch;
-      if (!ref) throw new Error("GitHub branch is missing");
+  async function privateBranch() {
+    const response = await call(repoUrl);
+    if (!response.ok) throw new Error(`GitHub repository HTTP ${response.status}`);
+    const repository = await response.json();
+    if (repository.private !== true) throw new Error("GitHub repository must be private");
+    const ref = branch || repository.default_branch;
+    if (!ref) throw new Error("GitHub branch is missing");
+    return ref;
+  }
 
+  async function readSheet(ref) {
+    const response = await call(`${fileUrl}?ref=${encodeURIComponent(ref)}`);
+    if (response.status === 404) return { csv: blankCsv };
+    if (!response.ok) throw new Error(`GitHub read HTTP ${response.status}`);
+    const file = await response.json();
+    if (file.type !== "file" || typeof file.content !== "string" || !file.sha) {
+      throw new Error("Follow-up CSV could not be read");
+    }
+    return { csv: fromBase64(file.content), sha: file.sha };
+  }
+
+  return {
+    async list() {
+      const ref = await privateBranch();
+      const { csv } = await readSheet(ref);
+      return {
+        records: parseRecords(csv),
+        spreadsheetUrl: `https://github.com/${repo}/blob/${encodeURIComponent(ref)}/${segments.map(encodeURIComponent).join("/")}`
+      };
+    },
+    async append(record) {
+      const ref = await privateBranch();
       for (let attempt = 0; attempt < 4; attempt++) {
-        const read = await call(`${fileUrl}?ref=${encodeURIComponent(ref)}`);
-        let sha;
-        let csv = blankCsv;
-        if (read.ok) {
-          const file = await read.json();
-          if (file.type !== "file" || typeof file.content !== "string" || !file.sha) {
-            throw new Error("Follow-up CSV could not be read");
-          }
-          sha = file.sha;
-          csv = fromBase64(file.content);
-          if (csv.split(/\r?\n/u, 1)[0] !== header) throw new Error("Follow-up CSV columns do not match");
-          if (csv.split(/\r?\n/u).some((line) => line.startsWith(record.id + ","))) return;
-        } else if (read.status !== 404) {
-          throw new Error(`GitHub read HTTP ${read.status}`);
-        }
+        const { csv, sha } = await readSheet(ref);
+        if (parseRecords(csv).some((row) => row.id === record.id)) return;
 
         const separator = csv.endsWith("\n") ? "" : "\r\n";
         const updated = csv + separator + recordLine(record);

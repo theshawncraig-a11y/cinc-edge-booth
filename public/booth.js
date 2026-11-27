@@ -1,3 +1,5 @@
+import { setupRecords } from "./records.js";
+
 const select = (query) => document.querySelector(query);
 const all = (query) => [...document.querySelectorAll(query)];
 const contact = select("#contact-form");
@@ -5,6 +7,7 @@ const schedule = select("#schedule-form");
 const date = schedule.elements.date;
 const time = schedule.elements.time;
 const zone = schedule.elements.zone;
+const bookedBy = schedule.elements.bookedBy;
 const matches = select("[data-matches]");
 const lookupStatus = select("[data-lookup-status]");
 const timeButtons = all("[data-time]");
@@ -21,6 +24,8 @@ const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const contactKeys = ["firstName", "lastName", "phone", "team", "email"];
 const staff = ["Alvaro", "JB", "Shawn"];
 const dayNames = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
+const fullWeekday = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
+const dayOfMonth = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const dates = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const fullDates = new Intl.DateTimeFormat("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 const months = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", timeZone: "UTC" });
@@ -30,28 +35,28 @@ let kind;
 let id;
 let attendeeId;
 let weekStart;
+let openMonth;
 let activeScreen = "home";
 let lookupTimer;
 let lookupRequest;
 let isSaving = false;
 
-select("[data-preview]").hidden = !isLocalPreview;
+select(".preview-note").hidden = !isLocalPreview;
 
 function formatZone(value) {
-  return zoneNames.get(value) || value.replaceAll("_", " ").replaceAll("/", " / ");
+  return zoneNames.get(value) || (value || "").replaceAll("_", " ").replaceAll("/", " / ");
 }
 
-const commonZones = document.createElement("optgroup");
-commonZones.label = "Common time zones";
-for (const [value, label] of zoneNames) commonZones.append(new Option(label, value));
-zone.append(commonZones);
-const otherZones = document.createElement("optgroup");
-otherZones.label = "More time zones";
-const availableZones = new Set([localZone, ...(Intl.supportedValuesOf?.("timeZone") || [])]);
-for (const value of [...availableZones].sort()) {
-  if (!zoneNames.has(value)) otherZones.append(new Option(formatZone(value), value));
+const commonZones = [...zoneNames.keys()];
+const availableZones = [...new Set([localZone, ...commonZones, ...(Intl.supportedValuesOf?.("timeZone") || [])])];
+const calendarDialog = select('[data-dialog="calendar"]');
+const timeForm = select("[data-time-form]");
+const zoneSearch = select("[data-zone-search]");
+const datesGrid = select(".dates");
+
+function openDialog(dialog) {
+  if (!dialog.open) dialog.showModal();
 }
-if (otherZones.children.length) zone.append(otherZones);
 
 function savedRep() {
   try {
@@ -75,13 +80,17 @@ function clearLookup() {
 }
 
 function show(screen) {
+  if (activeScreen === "records" && screen !== "records") clearRecords();
   clearLookup();
   all("[data-screen]").forEach((page) => { page.hidden = page.dataset.screen !== screen; });
   activeScreen = screen;
+  document.body.dataset.view = screen;
   window.scrollTo(0, 0);
-  const heading = select(`[data-screen="${screen}"] h2`);
+  const heading = select(`[data-screen="${screen}"] [tabindex="-1"]`);
   heading?.focus({ preventScroll: true });
 }
+
+const clearRecords = setupRecords({ show, openDialog, formatTime, formatZone });
 
 function clearError(container) {
   container.textContent = "";
@@ -114,15 +123,30 @@ function shiftDate(value, days) {
   return day;
 }
 
+function validDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const parsed = calendarDate(value);
+  return !Number.isNaN(parsed.getTime()) && dateString(parsed) === value;
+}
+
+function chooseDate(value, keepFocus = false) {
+  if (!validDate(value)) return;
+  date.value = value;
+  if (!datesGrid.querySelector(`[data-date="${value}"]`)) {
+    weekStart = dateString(shiftDate(value, -calendarDate(value).getUTCDay()));
+  }
+  renderDates(keepFocus);
+  renderSummary();
+}
+
 function renderDates(keepFocus = false) {
-  const dateGrid = select(".dates");
-  dateGrid.replaceChildren();
-  for (let offset = 0; offset < 5; offset++) {
+  datesGrid.replaceChildren();
+  for (let offset = 0; offset < 7; offset++) {
     const day = shiftDate(weekStart, offset);
     const value = dateString(day);
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "choice day";
+    button.className = "day";
     button.dataset.date = value;
     button.setAttribute("aria-label", fullDates.format(day));
     const selected = date.value === value;
@@ -132,27 +156,44 @@ function renderDates(keepFocus = false) {
     const number = document.createElement("strong");
     number.textContent = day.getUTCDate();
     button.append(weekday, number);
-    button.addEventListener("click", () => {
-      date.value = value;
-      renderDates(true);
-      renderSummary();
-    });
-    dateGrid.append(button);
+    button.addEventListener("click", () => chooseDate(value, true));
+    datesGrid.append(button);
     if (keepFocus && selected) button.focus();
   }
-  select("[data-month]").textContent = months.format(calendarDate(date.value));
+  const first = calendarDate(weekStart);
+  const last = shiftDate(weekStart, 6);
+  select("[data-week-label]").textContent = first.getUTCMonth() === last.getUTCMonth()
+    ? months.format(first)
+    : `${dayOfMonth.format(first)} – ${dayOfMonth.format(last)}`;
+}
+
+function shiftWeek(direction) {
+  const first = dateString(shiftDate(weekStart, direction * 7));
+  if (!validDate(first) || !validDate(dateString(shiftDate(first, 6)))) return;
+  weekStart = first;
+  renderDates();
+}
+
+function formatTime(value) {
+  const selected = new Date(`2000-01-01T${value}:00Z`);
+  return Number.isNaN(selected.getTime()) ? "" : times.format(selected);
 }
 
 function renderSummary() {
   timeButtons.forEach((button) => button.setAttribute("aria-pressed", button.dataset.time === time.value));
-  time.dataset.custom = String(Boolean(time.value) && !timeButtons.some((button) => button.dataset.time === time.value));
   const selectedDate = calendarDate(date.value);
-  const selectedTime = new Date(`2000-01-01T${time.value}:00Z`);
-  const showDate = !Number.isNaN(selectedDate.getTime());
-  const showTime = !Number.isNaN(selectedTime.getTime());
-  select("[data-summary]").textContent = showDate && showTime
-    ? `${dates.format(selectedDate)} · ${times.format(selectedTime)} ${formatZone(zone.value)}`
-    : "Choose a date and time";
+  const selectedTime = formatTime(time.value);
+  const hasCustomTime = selectedTime && !timeButtons.some((button) => button.dataset.time === time.value);
+  select("[data-weekday]").textContent = fullWeekday.format(selectedDate);
+  select("[data-selected-date]").textContent = dayOfMonth.format(selectedDate);
+  select("[data-zone-label]").textContent = formatZone(zone.value);
+  select("[data-custom-label]").textContent = hasCustomTime ? selectedTime : "";
+  select('[data-picker="time"]').dataset.active = String(Boolean(hasCustomTime));
+  select("[data-rep-label]").textContent = bookedBy.value || "Choose staff";
+  select("[data-rep-change]").hidden = !bookedBy.value;
+  select("[data-summary]").textContent = selectedTime
+    ? `${dates.format(selectedDate)} · ${selectedTime} ${formatZone(zone.value)}`
+    : `${dates.format(selectedDate)} · Choose a time`;
 }
 
 function start(flow) {
@@ -163,14 +204,13 @@ function start(flow) {
   schedule.reset();
   clearError(contactError);
   clearError(scheduleError);
-  select(".calendar").open = false;
   select("[data-contact-kind]").textContent = kind === "lead" ? "Add a Lead" : "Book Appointment";
   select("[data-contact-next]").textContent = kind === "lead" ? "Save Lead" : "Choose a time";
   weekStart = todayString();
   date.value = dateString(shiftDate(weekStart, 1));
   time.value = "";
   zone.value = localZone;
-  schedule.elements.bookedBy.value = savedRep();
+  bookedBy.value = savedRep();
   renderDates();
   renderSummary();
   show("contact");
@@ -246,22 +286,132 @@ contact.addEventListener("keydown", (event) => {
   }
 });
 
-function handleDateChange() {
-  if (!date.validity.valid || !/^\d{4}-\d{2}-\d{2}$/u.test(date.value)) return;
-  if (!all("[data-date]").some((button) => button.dataset.date === date.value)) {
-    weekStart = date.value;
+function renderMonth() {
+  const grid = select("[data-calendar-days]");
+  grid.replaceChildren();
+  select("[data-calendar-month]").textContent = months.format(openMonth);
+  const month = openMonth.getUTCMonth();
+  for (let offset = 0; offset < openMonth.getUTCDay(); offset++) grid.append(document.createElement("span"));
+  for (let day = new Date(openMonth); day.getUTCMonth() === month; day.setUTCDate(day.getUTCDate() + 1)) {
+    const value = dateString(day);
+    const button = document.createElement("button");
+    button.className = "month-day";
+    button.type = "button";
+    button.textContent = day.getUTCDate();
+    button.setAttribute("aria-label", fullDates.format(day));
+    button.setAttribute("aria-pressed", String(value === date.value));
+    button.addEventListener("click", () => {
+      chooseDate(value);
+      calendarDialog.close();
+    });
+    grid.append(button);
   }
-  select(".calendar").open = false;
-  renderDates();
-  renderSummary();
 }
 
-date.addEventListener("change", handleDateChange);
-time.addEventListener("input", renderSummary);
-zone.addEventListener("change", renderSummary);
-schedule.addEventListener("change", (event) => {
-  if (event.target.name === "bookedBy") rememberRep(event.target.value);
+function renderZones() {
+  const query = zoneSearch.value.trim().toLowerCase().replace(/[^a-z0-9]+/gu, " ").trim();
+  const values = query ? availableZones.filter((value) => (
+    `${formatZone(value)} ${value}`.toLowerCase().replace(/[^a-z0-9]+/gu, " ").includes(query)
+  )) : [...new Set([zone.value, ...commonZones])];
+  const list = select("[data-zone-list]");
+  list.replaceChildren();
+  for (const value of values) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "zone-option";
+    option.textContent = formatZone(value);
+    option.setAttribute("aria-pressed", String(zone.value === value));
+    option.addEventListener("click", () => {
+      zone.value = value;
+      renderSummary();
+      select('[data-dialog="zone"]').close();
+    });
+    list.append(option);
+  }
+  if (!values.length) {
+    const message = document.createElement("p");
+    message.className = "muted";
+    message.textContent = "No matching time zones.";
+    list.append(message);
+  }
+  list.scrollTop = 0;
+}
+
+const pickerSetup = {
+  calendar() {
+    openMonth = calendarDate(date.value);
+    openMonth.setUTCDate(1);
+    select("[data-jump-form]").elements.jumpDate.value = date.value;
+    renderMonth();
+  },
+  time() {
+    timeForm.elements.customTime.value = time.value;
+  },
+  zone() {
+    zoneSearch.value = "";
+    renderZones();
+  },
+  staff() {
+    all("[data-rep]").forEach((button) => button.setAttribute("aria-pressed", String(bookedBy.value === button.dataset.rep)));
+  }
+};
+
+function openPicker(name) {
+  pickerSetup[name]();
+  openDialog(select(`[data-dialog="${name}"]`));
+}
+
+all("[data-picker]").forEach((button) => button.addEventListener("click", () => openPicker(button.dataset.picker)));
+all(".picker").forEach((dialog) => {
+  dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
 });
+all("[data-week-step]").forEach((button) => button.addEventListener("click", () => shiftWeek(Number(button.dataset.weekStep))));
+let touchStart;
+datesGrid.addEventListener("touchstart", (event) => {
+  const touch = event.touches[0];
+  touchStart = event.touches.length === 1 ? [touch.clientX, touch.clientY] : undefined;
+}, { passive: true });
+datesGrid.addEventListener("touchend", (event) => {
+  if (!touchStart) return;
+  const touch = event.changedTouches[0];
+  const horizontal = touch.clientX - touchStart[0];
+  const vertical = touch.clientY - touchStart[1];
+  touchStart = undefined;
+  if (Math.abs(horizontal) > 48 && Math.abs(horizontal) > Math.abs(vertical) * 1.4) {
+    shiftWeek(horizontal < 0 ? 1 : -1);
+  }
+}, { passive: true });
+datesGrid.addEventListener("touchcancel", () => { touchStart = undefined; });
+all("[data-month-step]").forEach((button) => button.addEventListener("click", () => {
+  const next = new Date(openMonth);
+  next.setUTCMonth(next.getUTCMonth() + Number(button.dataset.monthStep));
+  if (next.getUTCFullYear() < 1 || next.getUTCFullYear() > 9999) return;
+  openMonth = next;
+  renderMonth();
+}));
+select("[data-jump-form]").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const jumpDate = event.currentTarget.elements.jumpDate;
+  if (!validDate(jumpDate.value)) return;
+  chooseDate(jumpDate.value);
+  calendarDialog.close();
+});
+timeForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const customTime = timeForm.elements.customTime.value;
+  if (!formatTime(customTime)) return;
+  time.value = customTime;
+  renderSummary();
+  select('[data-dialog="time"]').close();
+});
+zoneSearch.addEventListener("input", renderZones);
+all("[data-rep]").forEach((button) => button.addEventListener("click", () => {
+  bookedBy.value = button.dataset.rep;
+  rememberRep(bookedBy.value);
+  renderSummary();
+  select('[data-dialog="staff"]').close();
+}));
 timeButtons.forEach((button) => button.addEventListener("click", () => {
   time.value = button.dataset.time;
   renderSummary();
@@ -324,20 +474,17 @@ contact.addEventListener("submit", (event) => {
 schedule.addEventListener("submit", (event) => {
   event.preventDefault();
   clearError(scheduleError);
-  if (!date.validity.valid || !/^\d{4}-\d{2}-\d{2}$/u.test(date.value)) {
-    select(".calendar").open = true;
-    date.focus();
+  if (!validDate(date.value)) {
     displayError(scheduleError, "Choose an appointment date.");
     return;
   }
-  if (!time.validity.valid) {
-    time.focus();
+  if (!formatTime(time.value)) {
+    timeButtons[0].focus();
     displayError(scheduleError, "Choose or enter an appointment time.");
     return;
   }
-  if (!schedule.elements.bookedBy.value) {
-    schedule.querySelector("input[name=bookedBy]").focus();
-    displayError(scheduleError, "Choose who booked the appointment.");
+  if (!bookedBy.value) {
+    openPicker("staff");
     return;
   }
   save(schedule, scheduleError);

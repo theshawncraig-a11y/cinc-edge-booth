@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "CINC | Tom Ferry The Edge",
+  "short_name": "CINC Booth",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#101828",
+  "background_color": "#101828",
+  "icons": [
+    { "src": "/booth-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/booth-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -2,6 +2,11 @@ import { createApp } from "./app.mjs";
 import { createBoothAuth } from "./auth.mjs";
 import { createGitHubStore } from "./github.mjs";
 
+const publicAssets = new Set([
+  "/booth.css", "/booth.webmanifest", "/cinc.png", "/booth-icon.png", "/booth-icon-192.png",
+  "/lato-regular.woff2", "/lato-bold.woff2", "/lato-black.woff2"
+]);
+
 const htmlHeaders = {
   "cache-control": "private, no-store",
   "content-type": "text/html; charset=utf-8",
@@ -39,7 +44,7 @@ export function createRuntime({ assets, loginPage, loadAttendees, importAttendee
       return result.status === 303 ? result : showLogin(result.status);
     }
     if (path === "/logout" && request.method === "POST") return auth.signOut(request, env);
-    if (path === "/booth.css" || path === "/cinc.png" || path.startsWith("/lato-")) {
+    if (publicAssets.has(path)) {
       return app(request, env, true);
     }
     if (path === "/api/admin/attendees") return app(request, env);

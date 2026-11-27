@@ -4,29 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101828">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="CINC Booth">
   <title>Booth sign-in | CINC</title>
+  <link rel="manifest" href="/booth.webmanifest">
+  <link rel="apple-touch-icon" href="/booth-icon.png">
   <link rel="stylesheet" href="/booth.css">
 </head>
 <body>
   <main class="booth">
-    <section class="screen home login" aria-labelledby="title">
-      <img class="logo" src="/cinc.png" alt="CINC" width="92" height="32">
-      <div class="event-title">
-        <p class="eyebrow">Bay Area</p>
-        <h1 id="title">Tom Ferry<br><span>EDGE</span></h1>
-      </div>
-      <div class="hero-art" aria-hidden="true">
-        <div class="hero-calendar">
-          <i></i><i></i><i></i><i></i><i></i><i></i>
-          <i></i><i></i><i></i><i></i><i></i><i></i>
+    <section class="screen login" aria-labelledby="title">
+      <header class="home-hero dark">
+        <div class="brand-bar">
+          <img class="logo" src="/cinc.png" alt="CINC" width="92" height="32">
         </div>
-      </div>
-      <form class="login-form" method="post" action="/login">
+        <div class="event-title">
+          <p class="eyebrow">Bay Area</p>
+          <h1 id="title">Tom Ferry<br><span>The Edge</span></h1>
+        </div>
+      </header>
+      <form class="panel login-form" method="post" action="/login">
         <label>Booth password
           <input type="password" name="password" autocomplete="current-password" maxlength="100" required>
         </label>
         <!--SIGN_IN_STATUS-->
-        <button class="action action-book" type="submit">Sign in</button>
+        <button class="action action-primary" type="submit">Sign in</button>
       </form>
     </section>
   </main>

@@ -18,6 +18,10 @@ Set `GITHUB_REPO` to the **private** `owner/repository`, `GITHUB_TOKEN` to a fin
 
 Each row has a record type, follow-up status, contact fields, staff member and registration ID when available. Appointments also include the selected local date, time and IANA time zone. The team uses that information to send the calendar invite.
 
+After signing in, open **Records** to view saved appointments or leads, export the selected tab as CSV, or share the private GitHub spreadsheet link. The link follows the repository’s GitHub permissions.
+
+On iPhone, open the site in Safari and choose **Share**, **Add to Home Screen**, and **Open as Web App**. Open **CINC Booth** from the Home Screen to use the standalone layout.
+
 ## Build and host
 
 ```sh

@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createRuntime } from "./runtime.mjs";
 import { assets, loginPage } from "./local-assets.mjs";
-import { blankCsv, recordLine } from "./github.mjs";
+import { blankCsv, parseRecords, recordLine } from "./github.mjs";
 
 const preview = process.argv.includes("--preview");
 const port = Number(process.env.PORT || 4180);
@@ -14,14 +14,21 @@ const localAssets = await assets(preview);
 let loaded;
 let queue = Promise.resolve();
 
+async function readPreviewSheet() {
+  return readFile(previewCsv, "utf-8").catch((error) => {
+    if (error.code === "ENOENT") return blankCsv;
+    throw error;
+  });
+}
+
 const demoStore = {
+  async list() {
+    return { records: parseRecords(await readPreviewSheet()), spreadsheetUrl: null };
+  },
   append(record) {
     const write = queue.then(async () => {
       await mkdir(directory, { recursive: true, mode: 0o700 });
-      const current = await readFile(previewCsv, "utf-8").catch((error) => {
-        if (error.code === "ENOENT") return blankCsv;
-        throw error;
-      });
+      const current = await readPreviewSheet();
       if (current.split(/\r?\n/u).some((row) => row.startsWith(record.id + ","))) return;
       const pending = new URL("preview-pending.csv", directory);
       await writeFile(pending, current + recordLine(record), { mode: 0o600 });

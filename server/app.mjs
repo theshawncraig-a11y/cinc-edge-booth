@@ -1,3 +1,5 @@
+import { blankCsv, recordLine } from "./github.mjs";
+
 export const contactFields = ["firstName", "lastName", "phone", "team", "email"];
 const staff = ["Alvaro", "JB", "Shawn"];
 const attendeeColumns = ["id", ...contactFields, "alternatePhone"];
@@ -90,6 +92,22 @@ function json(value, status = 200) {
   return Response.json(value, { status, headers: baseHeaders });
 }
 
+const exportTypes = {
+  appointment: { type: "Appointment", filename: "edge-appointments.csv" },
+  lead: { type: "Lead", filename: "edge-leads.csv" }
+};
+
+function exportRecords(records, selection) {
+  const csv = blankCsv + records.filter((record) => record.type === selection.type).map(recordLine).join("");
+  return new Response("\uFEFF" + csv, {
+    headers: {
+      ...baseHeaders,
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${selection.filename}"`
+    }
+  });
+}
+
 async function readJson(request, limit = 8192) {
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
     throw new InputError("Expected a JSON request.");
@@ -149,11 +167,18 @@ export function createApp({ assets, makeStore, loadAttendees, importAttendees })
       });
     }
 
-    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-    if (request.headers.get("origin") !== (env.PUBLIC_ORIGIN || url.origin)) {
-      return json({ error: "Open the booth website directly to continue." }, 403);
-    }
+    const recordsRoute = path === "/api/records" || path === "/api/records/export";
     try {
+      if (request.method === "GET" && recordsRoute) {
+        if (path === "/api/records") return json(await makeStore(env).list());
+        const type = url.searchParams.get("type");
+        if (!Object.hasOwn(exportTypes, type)) return json({ error: "Choose Appointments or Leads." }, 400);
+        return exportRecords((await makeStore(env).list()).records, exportTypes[type]);
+      }
+      if (request.method !== "POST" || path === "/api/records/export") return json({ error: "Method not allowed." }, 405);
+      if (request.headers.get("origin") !== (env.PUBLIC_ORIGIN || url.origin)) {
+        return json({ error: "Open the booth website directly to continue." }, 403);
+      }
       const input = await readJson(request);
       if (path === "/api/attendees/search") {
         return json({ matches: findAttendees(await loadAttendees(env), input?.field, input?.query) });
@@ -167,9 +192,10 @@ export function createApp({ assets, makeStore, loadAttendees, importAttendees })
     } catch (error) {
       if (error instanceof InputError) return json({ error: error.message }, 400);
       const reason = String(error.message || error.name).replace(/(?:github_pat_|gh[oprsu]_)[\w_]+/gu, "[redacted]").slice(0, 180);
-      console.error(path === "/api/records" ? "Follow-up spreadsheet unavailable" : "Attendee lookup unavailable", reason);
-      const message = path === "/api/records"
-        ? "Couldn’t save to the follow-up sheet. Check your connection and try again."
+      console.error(recordsRoute ? "Follow-up spreadsheet unavailable" : "Attendee lookup unavailable", reason);
+      const message = recordsRoute
+        ? request.method === "POST" ? "Couldn’t save to the follow-up sheet. Check your connection and try again."
+          : "Couldn’t load the follow-up sheet. Try again."
         : "Attendee lookup is unavailable. You can enter the details manually.";
       return json({ error: message }, 503);
     }

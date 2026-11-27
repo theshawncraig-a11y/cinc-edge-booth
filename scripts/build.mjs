@@ -5,15 +5,15 @@ import { assets, loginPage } from "../server/local-assets.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const virtualAssets = await assets();
-const modules = {
-  text: Object.fromEntries(Object.entries(virtualAssets).filter(([path]) => path !== "/cinc.png")),
-  logo: virtualAssets["/cinc.png"].body.toString("base64")
-};
+const encodedAssets = Object.fromEntries(Object.entries(virtualAssets).map(([path, asset]) => [
+  path,
+  typeof asset.body === "string" ? asset : { ...asset, body: asset.body.toString("base64"), binary: true }
+]));
 const code = `
-  export const assets = {
-    ...${JSON.stringify(modules.text)},
-    "/cinc.png": { type: "image/png", body: Uint8Array.from(atob(${JSON.stringify(modules.logo)}), byte => byte.charCodeAt(0)) }
-  };
+  export const assets = ${JSON.stringify(encodedAssets)};
+  for (const asset of Object.values(assets)) {
+    if (asset.binary) asset.body = Uint8Array.from(atob(asset.body), byte => byte.charCodeAt(0));
+  }
   export const loginPage = ${JSON.stringify(await loginPage())};
 `;
 await build({
