@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101828">
+  <meta name="description" content="CINC booth appointments and lead capture for Tom Ferry EDGE.">
+  <title>CINC | Tom Ferry EDGE Booth</title>
+  <link rel="stylesheet" href="/booth.css">
+  <script src="/booth.js" defer></script>
+</head>
+<body>
+  <main class="booth" id="booth">
+    <section class="screen home" data-screen="home" aria-labelledby="home-title">
+      <img class="logo" src="/cinc.png" alt="CINC" width="92" height="32">
+      <div class="event-title">
+        <p class="eyebrow">Bay Area</p>
+        <h1 id="home-title">Tom Ferry<br><span>EDGE</span></h1>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="hero-calendar">
+          <i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+      </div>
+      <div class="home-actions">
+        <button type="button" class="action action-book" data-start="appointment">Book Appointment</button>
+        <button type="button" class="action action-lead" data-start="lead">Add a Lead</button>
+      </div>
+      <form method="post" action="/logout" class="sign-out"><button type="submit">Sign out</button></form>
+      <p class="preview-note" data-preview hidden>Local preview · saves stay on this device</p>
+    </section>
+
+    <section class="screen" data-screen="contact" aria-labelledby="contact-title" hidden>
+      <div class="panel">
+        <button type="button" class="back" data-back="home">Back</button>
+        <header class="heading">
+          <p class="eyebrow" data-contact-kind>Book Appointment</p>
+          <h2 id="contact-title" tabindex="-1">Attendee details</h2>
+          <p class="muted">Type in any field to find an attendee. All contact fields are optional.</p>
+        </header>
+
+        <form id="contact-form" novalidate>
+          <div class="contact-fields">
+            <div class="name-fields" data-field-group>
+              <label>First name <input name="firstName" autocomplete="off" maxlength="254"></label>
+              <label>Last name <input name="lastName" autocomplete="off" maxlength="254"></label>
+            </div>
+            <label data-field-group>Phone <input name="phone" type="tel" autocomplete="off" maxlength="60"></label>
+            <label data-field-group>Team name <input name="team" autocomplete="off" maxlength="254"></label>
+            <label data-field-group>Email <input name="email" type="email" autocomplete="off" maxlength="254"></label>
+            <div class="matches" data-matches hidden></div>
+          </div>
+          <p class="muted form-note" data-lookup-status role="status"></p>
+          <p class="error" data-contact-error role="alert" hidden></p>
+          <button type="submit" class="action action-primary" data-contact-next>Choose a time</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="screen schedule" data-screen="schedule" aria-labelledby="schedule-title" hidden>
+      <form id="schedule-form" novalidate>
+        <div class="panel schedule-panel">
+          <button type="button" class="back" data-back="contact">Back</button>
+          <header class="heading">
+            <p class="eyebrow">Book Appointment</p>
+            <h2 id="schedule-title" tabindex="-1">Choose a time</h2>
+            <p class="muted attendee-name" data-attendee-name hidden></p>
+          </header>
+
+          <div class="date-panel">
+            <div class="date-heading">
+              <strong data-month></strong>
+              <details class="calendar">
+                <summary>Jump to date</summary>
+                <label class="date-popover">Appointment date <input type="date" name="date" required></label>
+              </details>
+            </div>
+            <div class="dates" role="group" aria-label="Quick dates"></div>
+          </div>
+
+          <div class="quick-times">
+            <strong>Quick times</strong>
+            <p class="period" id="morning-label">Morning</p>
+            <div class="time-grid" role="group" aria-labelledby="morning-label">
+              <button class="choice" type="button" data-time="09:00">9:00 AM</button>
+              <button class="choice" type="button" data-time="10:00">10:00 AM</button>
+              <button class="choice" type="button" data-time="11:30">11:30 AM</button>
+            </div>
+            <p class="period" id="afternoon-label">Afternoon</p>
+            <div class="time-grid" role="group" aria-labelledby="afternoon-label">
+              <button class="choice" type="button" data-time="13:00">1:00 PM</button>
+              <button class="choice" type="button" data-time="14:30">2:30 PM</button>
+              <button class="choice" type="button" data-time="16:00">4:00 PM</button>
+            </div>
+          </div>
+
+          <div class="pickers">
+            <label>Custom time <input type="time" name="time" step="60" required></label>
+            <label>Time zone <select name="zone" required aria-label="Time zone"></select></label>
+          </div>
+
+          <fieldset class="rep-field">
+            <legend>Booked by</legend>
+            <div class="rep-grid">
+              <label class="rep"><input type="radio" name="bookedBy" value="Alvaro"><span>Alvaro</span></label>
+              <label class="rep"><input type="radio" name="bookedBy" value="JB"><span>JB</span></label>
+              <label class="rep"><input type="radio" name="bookedBy" value="Shawn"><span>Shawn</span></label>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="schedule-footer">
+          <div class="schedule-summary">
+            <span>Selected appointment</span>
+            <output data-summary aria-live="polite"></output>
+          </div>
+          <p class="error" data-schedule-error role="alert" hidden></p>
+          <button type="submit" class="action action-primary">Save Appointment</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="screen" data-screen="done" aria-labelledby="done-title" hidden>
+      <div class="panel done-panel">
+        <div class="confirmation-mark" aria-hidden="true">✓</div>
+        <header class="heading">
+          <h2 id="done-title" tabindex="-1">Appointment saved</h2>
+          <p class="saved-time" data-saved-time hidden></p>
+          <p class="muted" data-saved-detail></p>
+        </header>
+        <button type="button" class="action action-primary" data-back="home">Back to booth home</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
