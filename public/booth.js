@@ -1,4 +1,5 @@
 import { setupRecords } from "./records.js";
+import { setupActivity } from "./activity.js";
 
 const select = (query) => document.querySelector(query);
 const all = (query) => [...document.querySelectorAll(query)];
@@ -13,6 +14,8 @@ const lookupStatus = select("[data-lookup-status]");
 const timeButtons = all("[data-time]");
 const scheduleError = select("[data-schedule-error]");
 const contactError = select("[data-contact-error]");
+const notesDialog = select('[data-dialog="notes"]');
+const notesForm = select("[data-notes-form]");
 const zoneNames = new Map([
   ["America/Los_Angeles", "Pacific"], ["America/Denver", "Mountain"],
   ["America/Phoenix", "Arizona"], ["America/Chicago", "Central"],
@@ -40,13 +43,15 @@ let activeScreen = "home";
 let lookupTimer;
 let lookupRequest;
 let isSaving = false;
+let lastSavedRecord;
+let noteEdit;
 
 select(".preview-note").hidden = !isLocalPreview;
 
 const visualViewport = window.visualViewport;
 if (visualViewport) {
   const updateKeyboard = () => {
-    const editingContact = contact.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+    const editingContact = contact.contains(document.activeElement) && document.activeElement.matches("input, textarea");
     document.body.toggleAttribute("data-keyboard", editingContact && window.innerHeight - visualViewport.height > 120);
   };
   visualViewport.addEventListener("resize", updateKeyboard);
@@ -92,6 +97,7 @@ function clearLookup() {
 
 function show(screen) {
   if (activeScreen === "records" && screen !== "records") clearRecords();
+  if (activeScreen === "activity" && screen !== "activity") clearActivity();
   clearLookup();
   all("[data-screen]").forEach((page) => { page.hidden = page.dataset.screen !== screen; });
   activeScreen = screen;
@@ -101,7 +107,8 @@ function show(screen) {
   heading?.focus({ preventScroll: true });
 }
 
-const clearRecords = setupRecords({ show, openDialog, formatTime, formatZone });
+const clearRecords = setupRecords({ show, openDialog, openNotes, formatTime, formatZone });
+const clearActivity = setupActivity({ show, formatTime, formatZone });
 
 function clearError(container) {
   container.textContent = "";
@@ -112,6 +119,64 @@ function displayError(container, message) {
   container.hidden = false;
   container.textContent = message;
 }
+
+function openNotes(record, saved) {
+  noteEdit = { id: record.id, previousNotes: record.notes || "", saved };
+  notesForm.elements.notes.value = noteEdit.previousNotes;
+  const name = [record.firstName, record.lastName].filter(Boolean).join(" ");
+  const label = select("[data-note-name]");
+  label.textContent = name;
+  label.hidden = !name;
+  clearError(select("[data-note-error]"));
+  openDialog(notesDialog);
+}
+
+function showSavedNotes() {
+  const note = select("[data-done-notes]");
+  note.textContent = lastSavedRecord.notes;
+  note.hidden = !lastSavedRecord.notes;
+  select("[data-edit-last-note]").textContent = lastSavedRecord.notes ? "Edit notes" : "Add notes";
+}
+
+select("[data-edit-last-note]").addEventListener("click", () => {
+  openNotes(lastSavedRecord, (record) => {
+    lastSavedRecord.notes = record.notes;
+    showSavedNotes();
+  });
+});
+
+notesForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (notesForm.getAttribute("aria-busy") === "true") return;
+  const edit = noteEdit;
+  const input = notesForm.elements.notes;
+  const errorBox = select("[data-note-error]");
+  const submit = notesForm.querySelector('button[type="submit"]');
+  const close = notesForm.querySelector("[data-close]");
+  const notes = input.value;
+  clearError(errorBox);
+  notesForm.setAttribute("aria-busy", "true");
+  input.disabled = true;
+  close.disabled = true;
+  submit.disabled = true;
+  submit.textContent = "Saving…";
+  try {
+    const result = await post("/api/records/notes", {
+      id: edit.id, notes, previousNotes: edit.previousNotes
+    }, AbortSignal.timeout(55_000));
+    if (!result.record || result.status !== "saved") throw new Error("Couldn’t confirm the note was saved.");
+    edit.saved(result.record);
+    notesDialog.close();
+  } catch (error) {
+    displayError(errorBox, error.message);
+  } finally {
+    notesForm.removeAttribute("aria-busy");
+    input.disabled = false;
+    close.disabled = false;
+    submit.disabled = false;
+    submit.textContent = "Save notes";
+  }
+});
 
 function calendarDate(value) {
   return new Date(value + "T00:00:00Z");
@@ -218,6 +283,7 @@ function start(flow) {
   id = crypto.randomUUID();
   attendeeId = "";
   contact.reset();
+  select("[data-capture-notes]").open = false;
   schedule.reset();
   clearError(contactError);
   clearError(scheduleError);
@@ -277,7 +343,10 @@ function drawMatches(records, input) {
 
 contact.addEventListener("input", (event) => {
   const input = event.target;
-  if (!contactKeys.includes(input.name)) return;
+  if (!contactKeys.includes(input.name)) {
+    if (input.name === "notes") clearLookup();
+    return;
+  }
   clearLookup();
   const query = input.value.trim();
   if (input.name === "phone" ? query.replace(/\D/gu, "").length < 3 : query.length < 2) return;
@@ -381,7 +450,12 @@ function openPicker(name) {
 all("[data-picker]").forEach((button) => button.addEventListener("click", () => openPicker(button.dataset.picker)));
 all(".picker").forEach((dialog) => {
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog && !dialog.querySelector('[aria-busy="true"]')) dialog.close();
+  });
+  dialog.addEventListener("cancel", (event) => {
+    if (dialog.querySelector('[aria-busy="true"]')) event.preventDefault();
+  });
 });
 all("[data-week-step]").forEach((button) => button.addEventListener("click", () => shiftWeek(Number(button.dataset.weekStep))));
 let touchStart;
@@ -450,8 +524,10 @@ async function save(form, errorBox) {
   form.setAttribute("aria-busy", "true");
   try {
     const result = await post("/api/records", { ...fields, ...scheduleFields, id, kind, attendeeId }, AbortSignal.timeout(55_000));
-    if (result.status !== "saved") throw new Error("Couldn’t confirm the save. Please try again.");
+    if (result.status !== "saved" || !result.record) throw new Error("Couldn’t confirm the save. Please try again.");
     select("#done-title").textContent = appointment ? "Appointment saved" : "Lead saved";
+    lastSavedRecord = { firstName: fields.firstName, lastName: fields.lastName, ...result.record };
+    showSavedNotes();
     const repeat = select("[data-repeat]");
     repeat.dataset.start = kind;
     repeat.textContent = appointment ? "Book another appointment" : "Add another lead";

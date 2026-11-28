@@ -25,7 +25,7 @@ function savedDate(value) {
   return Number.isNaN(date.getTime()) ? "" : displaySaved.format(date);
 }
 
-export function setupRecords({ show, openDialog, formatTime, formatZone }) {
+export function setupRecords({ show, openDialog, openNotes, formatTime, formatZone }) {
   const view = document.querySelector(".records");
   const find = (query) => view.querySelector(query);
   const list = find("[data-record-list]");
@@ -69,6 +69,23 @@ export function setupRecords({ show, openDialog, formatTime, formatZone }) {
       if (record.phone) contacts.append(element("span", record.phone));
       row.append(contacts);
     }
+    const note = element("p", "", "note-text");
+    const edit = element("button", "", "text-action record-note-action");
+    edit.type = "button";
+    const renderNote = () => {
+      note.textContent = record.notes || "";
+      note.hidden = !record.notes;
+      edit.textContent = record.notes ? "Edit notes" : "Add notes";
+      edit.setAttribute("aria-label", `${edit.textContent} for ${name}`);
+    };
+    renderNote();
+    edit.addEventListener("click", () => {
+      openNotes(record, (saved) => {
+        record.notes = saved.notes;
+        renderNote();
+      });
+    });
+    row.append(note, edit);
     return row;
   }
 

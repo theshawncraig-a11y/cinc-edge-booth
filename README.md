@@ -20,6 +20,8 @@ Each row has a record type, follow-up status, contact fields, staff member and r
 
 After signing in, open **Records** to view saved appointments or leads, export the selected tab as CSV, or share the private GitHub spreadsheet link. The link follows the repository’s GitHub permissions.
 
+Open **Activity** to see the newest appointments and leads. It refreshes every five seconds while the feed is open. Conversation notes can be added before saving, on the confirmation screen, or from Records. Notes are stored in the same private spreadsheet and included in CSV exports.
+
 On iPhone, open the site in Safari and choose **Share**, **Add to Home Screen**, and **Open as Web App**. Open **CINC Booth** from the Home Screen to use the standalone layout.
 
 ## Build and host

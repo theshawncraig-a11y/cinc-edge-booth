@@ -1,10 +1,12 @@
-const columns = [
+const legacyColumns = [
   ["ID", "id"], ["Type", "type"], ["Status", "status"], ["First name", "firstName"],
   ["Last name", "lastName"], ["Phone", "phone"], ["Team name", "team"], ["Email", "email"],
   ["Appointment date", "date"], ["Appointment time", "time"], ["Time zone", "zone"],
   ["Booked by", "bookedBy"], ["Attendee ID", "attendeeId"], ["Saved at (UTC)", "savedAt"]
 ];
 
+const columns = [...legacyColumns, ["Notes", "notes"]];
+const legacyHeader = legacyColumns.map(([name]) => name).join(",");
 const header = columns.map(([name]) => name).join(",");
 export const blankCsv = header + "\r\n";
 
@@ -14,12 +16,18 @@ function csvCell(value) {
 }
 
 export function recordLine(record) {
-  return columns.map(([, key]) => csvCell(record[key])).join(",") + "\r\n";
+  return columns.map(([, key]) => csvCell(record[key] ?? "")).join(",") + "\r\n";
+}
+
+export function writeRecords(records) {
+  return blankCsv + records.map(recordLine).join("");
 }
 
 export function parseRecords(csv) {
   const [firstLine] = csv.split(/\r?\n/u, 1);
-  if (firstLine.replace(/^\uFEFF/u, "") !== header) throw new Error("Follow-up CSV columns do not match");
+  const sourceHeader = firstLine.replace(/^\uFEFF/u, "");
+  if (sourceHeader !== header && sourceHeader !== legacyHeader) throw new Error("Follow-up CSV columns do not match");
+  const columnCount = sourceHeader === header ? columns.length : legacyColumns.length;
   const cellPattern = /"(?:[^"]|"")*"|[^,"\r\n]*/y;
   const records = [];
   let offset = firstLine.length + (csv[firstLine.length] === "\r" ? 2 : 1);
@@ -38,10 +46,28 @@ export function parseRecords(csv) {
       throw new Error("Follow-up CSV contains a malformed cell");
     }
     if (cells.length === 1 && cells[0] === "") continue;
-    if (cells.length !== columns.length) throw new Error("Follow-up CSV row has unexpected columns");
-    records.push(Object.fromEntries(columns.map(([, key], index) => [key, cells[index]])));
+    if (cells.length !== columnCount) throw new Error("Follow-up CSV row has unexpected columns");
+    records.push(Object.fromEntries(columns.map(([, key], index) => [key, cells[index] ?? ""])));
   }
   return records;
+}
+
+export class NotesUpdateError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function editRecordNotes(records, id, notes, previousNotes) {
+  const record = records.find((entry) => entry.id.toLowerCase() === id);
+  if (!record) throw new NotesUpdateError("This record could not be found.", 404);
+  if (record.notes === notes) return false;
+  if (record.notes !== previousNotes) {
+    throw new NotesUpdateError("This note changed on another device. Reopen it from Records to see the latest version.", 409);
+  }
+  record.notes = notes;
+  return true;
 }
 
 function toBase64(text) {
@@ -83,7 +109,7 @@ export function createGitHubStore({
     const timeout = setTimeout(() => controller.abort(), 8_000);
     try {
       return await request(url, {
-        method: "GET", ...options, headers, redirect: "manual", signal: controller.signal
+        method: "GET", ...options, headers: { ...headers, ...options.headers }, redirect: "manual", signal: controller.signal
       });
     } finally {
       clearTimeout(timeout);
@@ -100,18 +126,47 @@ export function createGitHubStore({
     return ref;
   }
 
-  async function readSheet(ref) {
-    const response = await call(`${fileUrl}?ref=${encodeURIComponent(ref)}`);
+  async function readSheet(ref, etag) {
+    const response = await call(`${fileUrl}?ref=${encodeURIComponent(ref)}`, {
+      headers: etag ? { "if-none-match": etag } : {}
+    });
+    if (response.status === 304) return { notModified: true, etag };
     if (response.status === 404) return { csv: blankCsv };
     if (!response.ok) throw new Error(`GitHub read HTTP ${response.status}`);
     const file = await response.json();
     if (file.type !== "file" || typeof file.content !== "string" || !file.sha) {
       throw new Error("Follow-up CSV could not be read");
     }
-    return { csv: fromBase64(file.content), sha: file.sha };
+    return { csv: fromBase64(file.content), sha: file.sha, etag: response.headers.get("etag") };
+  }
+
+  async function mutate(message, applyChange) {
+    const ref = await privateBranch();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const { csv, sha } = await readSheet(ref);
+      const records = parseRecords(csv);
+      if (!applyChange(records)) return;
+      const updated = writeRecords(records);
+      if (new TextEncoder().encode(updated).length >= 950_000) throw new Error("Follow-up CSV is full");
+
+      const write = await call(fileUrl, {
+        method: "PUT",
+        body: JSON.stringify({ branch: ref, message, content: toBase64(updated), sha })
+      });
+      if (write.ok) return;
+      if (![409, 422].includes(write.status) || attempt === 3) {
+        throw new Error(`GitHub write HTTP ${write.status}`);
+      }
+      await pause(140 * (attempt + 1) + Math.random() * 100);
+    }
   }
 
   return {
+    async activity(etag) {
+      const sheet = await readSheet(await privateBranch(), etag);
+      if (sheet.notModified) return sheet;
+      return { records: parseRecords(sheet.csv), etag: sheet.etag };
+    },
     async list() {
       const ref = await privateBranch();
       const { csv } = await readSheet(ref);
@@ -121,30 +176,18 @@ export function createGitHubStore({
       };
     },
     async append(record) {
-      const ref = await privateBranch();
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const { csv, sha } = await readSheet(ref);
-        if (parseRecords(csv).some((row) => row.id === record.id)) return;
-
-        const separator = csv.endsWith("\n") ? "" : "\r\n";
-        const updated = csv + separator + recordLine(record);
-        if (new TextEncoder().encode(updated).length >= 950_000) throw new Error("Follow-up CSV is full");
-
-        const write = await call(fileUrl, {
-          method: "PUT",
-          body: JSON.stringify({
-            branch: ref,
-            message: "Append EDGE booth follow-up",
-            content: toBase64(updated),
-            sha
-          })
-        });
-        if (write.ok) return;
-        if (![409, 422].includes(write.status) || attempt === 3) {
-          throw new Error(`GitHub write HTTP ${write.status}`);
-        }
-        await pause(140 * (attempt + 1) + Math.random() * 100);
-      }
+      let existing;
+      await mutate("Append EDGE booth follow-up", (records) => {
+        existing = records.find((row) => row.id.toLowerCase() === record.id);
+        if (existing) return false;
+        records.push(record);
+        return true;
+      });
+      return existing || record;
+    },
+    async updateNotes(id, notes, previousNotes) {
+      await mutate("Update EDGE booth conversation notes", (records) => editRecordNotes(records, id, notes, previousNotes));
+      return { id, notes };
     }
   };
 }

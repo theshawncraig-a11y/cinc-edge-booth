@@ -29,9 +29,10 @@
       </header>
       <div class="home-body">
         <button type="button" class="action action-book" data-start="appointment">Book Appointment</button>
-        <div class="home-actions">
+        <div class="home-actions home-secondary">
           <button type="button" class="action action-secondary" data-start="lead">Add a Lead</button>
           <button type="button" class="action action-secondary" data-open-records>Records</button>
+          <button type="button" class="action action-secondary" data-open-activity>Activity</button>
         </div>
         <section class="event-info" aria-labelledby="event-info-title">
           <h2 id="event-info-title">Event details</h2>
@@ -76,6 +77,10 @@
               <label data-field-group>Team name <input name="team" autocomplete="off" maxlength="254"></label>
               <div class="matches" data-matches hidden></div>
             </div>
+            <details class="notes-capture" data-capture-notes>
+              <summary>Conversation notes <span>Optional</span></summary>
+              <label class="notes-field">Notes <textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+            </details>
             <p class="muted form-note" data-lookup-status role="status"></p>
           </div>
           <div class="contact-footer">
@@ -152,7 +157,10 @@
 
     <section class="screen records" data-screen="records" aria-labelledby="records-title" hidden>
       <header class="screen-head records-head">
-        <button type="button" class="back" data-back="home">Back</button>
+        <div class="screen-nav">
+          <button type="button" class="back" data-back="home">Back</button>
+          <button type="button" class="text-action" data-open-activity>Activity</button>
+        </div>
         <h2 class="screen-title" id="records-title" tabindex="-1">Records</h2>
         <div class="record-tabs" role="group" aria-label="Record type">
           <button type="button" data-record-type="appointment" aria-pressed="true">Appointments <span data-record-count="appointment" hidden></span></button>
@@ -173,6 +181,23 @@
       </div>
     </section>
 
+    <section class="screen activity" data-screen="activity" aria-labelledby="activity-title" hidden>
+      <header class="screen-head activity-head">
+        <div class="screen-nav">
+          <button type="button" class="back" data-back="home">Back</button>
+          <button type="button" class="text-action" data-open-records>Records</button>
+        </div>
+        <div class="activity-heading">
+          <h2 class="screen-title" id="activity-title" tabindex="-1">Activity</h2>
+          <p class="activity-connection" role="status" data-activity-connection></p>
+        </div>
+      </header>
+      <div class="panel activity-panel">
+        <p class="records-state" data-activity-message hidden></p>
+        <div data-activity-list></div>
+      </div>
+    </section>
+
     <section class="screen" data-screen="done" aria-labelledby="done-title" hidden>
       <header class="brand-bar done-brand dark"><img class="logo" src="/cinc.png" alt="CINC" width="92" height="32"></header>
       <div class="panel done-panel">
@@ -181,6 +206,10 @@
         <div class="heading">
           <p class="saved-time" data-saved-time hidden></p>
           <p class="muted" data-saved-detail></p>
+        </div>
+        <div class="saved-notes">
+          <p class="note-text" data-done-notes hidden></p>
+          <button type="button" class="text-action" data-edit-last-note>Add notes</button>
         </div>
         <div class="done-actions">
           <button type="button" class="action action-primary" data-start="appointment" data-repeat>Book another appointment</button>
@@ -264,6 +293,19 @@
       <a class="text-action" data-github-link target="_blank" rel="noopener">Open on GitHub</a>
       <p class="muted" role="status" data-share-status></p>
     </div>
+  </dialog>
+
+  <dialog class="picker" data-dialog="notes" aria-labelledby="notes-title">
+    <form class="sheet" data-notes-form>
+      <div class="sheet-head">
+        <h2 id="notes-title">Conversation notes</h2>
+        <button type="button" class="close-button" data-close aria-label="Close notes">×</button>
+      </div>
+      <p class="muted" data-note-name hidden></p>
+      <label class="notes-field">Notes <textarea name="notes" rows="5" maxlength="2000"></textarea></label>
+      <p class="error" role="alert" data-note-error hidden></p>
+      <button type="submit" class="action action-primary">Save notes</button>
+    </form>
   </dialog>
 </body>
 </html>

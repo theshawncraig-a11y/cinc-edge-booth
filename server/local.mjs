@@ -1,9 +1,10 @@
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createRuntime } from "./runtime.mjs";
 import { assets, loginPage } from "./local-assets.mjs";
-import { blankCsv, parseRecords, recordLine } from "./github.mjs";
+import { blankCsv, editRecordNotes, parseRecords, writeRecords } from "./github.mjs";
 
 const preview = process.argv.includes("--preview");
 const port = Number(process.env.PORT || 4180);
@@ -21,21 +22,41 @@ async function readPreviewSheet() {
   });
 }
 
+function updatePreview(applyChange) {
+  const write = queue.then(async () => {
+    const records = parseRecords(await readPreviewSheet());
+    if (!applyChange(records)) return;
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    const pending = new URL("preview-pending.csv", directory);
+    await writeFile(pending, writeRecords(records), { mode: 0o600 });
+    await rename(pending, previewCsv);
+  });
+  queue = write.catch(() => {});
+  return write;
+}
+
 const demoStore = {
+  async activity(previousTag) {
+    const csv = await readPreviewSheet();
+    const etag = '"' + createHash("sha256").update(csv).digest("hex") + '"';
+    return previousTag === etag ? { notModified: true, etag } : { records: parseRecords(csv), etag };
+  },
   async list() {
     return { records: parseRecords(await readPreviewSheet()), spreadsheetUrl: null };
   },
-  append(record) {
-    const write = queue.then(async () => {
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      const current = await readPreviewSheet();
-      if (current.split(/\r?\n/u).some((row) => row.startsWith(record.id + ","))) return;
-      const pending = new URL("preview-pending.csv", directory);
-      await writeFile(pending, current + recordLine(record), { mode: 0o600 });
-      await rename(pending, previewCsv);
+  async append(record) {
+    let existing;
+    await updatePreview((records) => {
+      existing = records.find((row) => row.id === record.id);
+      if (existing) return false;
+      records.push(record);
+      return true;
     });
-    queue = write.catch(() => {});
-    return write;
+    return existing || record;
+  },
+  async updateNotes(id, notes, previousNotes) {
+    await updatePreview((records) => editRecordNotes(records, id, notes, previousNotes));
+    return { id, notes };
   }
 };
 const app = createRuntime({

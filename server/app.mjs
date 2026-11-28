@@ -1,8 +1,10 @@
-import { blankCsv, recordLine } from "./github.mjs";
+import { NotesUpdateError, writeRecords } from "./github.mjs";
 
 export const contactFields = ["firstName", "lastName", "phone", "team", "email"];
 const staff = ["Alvaro", "JB", "Shawn"];
 const attendeeColumns = ["id", ...contactFields, "alternatePhone"];
+const recordId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu;
+const activityFields = ["id", "type", "firstName", "lastName", "team", "date", "time", "zone", "bookedBy", "savedAt"];
 
 class InputError extends Error {
   status = 400;
@@ -11,6 +13,11 @@ class InputError extends Error {
 const plain = (value, max = 180) => typeof value === "string"
   ? value.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim().slice(0, max)
   : "";
+
+function cleanNotes(value) {
+  if (typeof value !== "string") return "";
+  return value.replace(/\r\n?/gu, "\n").replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/gu, " ").trim().slice(0, 2000);
+}
 
 function searchText(value) {
   return value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/gu, " ");
@@ -57,7 +64,7 @@ function validZone(zone) {
 export function makeRecord(input, now = new Date()) {
   if (!input || !["appointment", "lead"].includes(input.kind)
       || typeof input.id !== "string"
-      || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu.test(input.id)) {
+      || !recordId.test(input.id)) {
     throw new InputError("This request could not be saved. Return to the home screen and try again.");
   }
   const appointment = input.kind === "appointment";
@@ -77,7 +84,8 @@ export function makeRecord(input, now = new Date()) {
     id: input.id.toLowerCase(), type: appointment ? "Appointment" : "Lead",
     status: appointment ? "Invite pending" : "Follow-up pending",
     ...Object.fromEntries(contactFields.map((field) => [field, plain(input[field], field === "phone" ? 60 : 254)])),
-    date, time, zone, bookedBy, attendeeId: plain(input.attendeeId, 40), savedAt: now.toISOString()
+    date, time, zone, bookedBy, attendeeId: plain(input.attendeeId, 40), savedAt: now.toISOString(),
+    notes: cleanNotes(input.notes)
   };
 }
 
@@ -98,7 +106,7 @@ const exportTypes = {
 };
 
 function exportRecords(records, selection) {
-  const csv = blankCsv + records.filter((record) => record.type === selection.type).map(recordLine).join("");
+  const csv = writeRecords(records.filter((record) => record.type === selection.type));
   return new Response("\uFEFF" + csv, {
     headers: {
       ...baseHeaders,
@@ -106,6 +114,19 @@ function exportRecords(records, selection) {
       "content-disposition": `attachment; filename="${selection.filename}"`
     }
   });
+}
+
+async function getActivity(request, store) {
+  const supplied = request.headers.get("if-none-match") || "";
+  const etag = /^(?:W\/)?"[a-z\d_-]{1,120}"$/iu.test(supplied) ? supplied : undefined;
+  const result = await store.activity(etag);
+  const headers = { ...baseHeaders, ...(result.etag ? { etag: result.etag } : {}) };
+  if (result.notModified) return new Response(null, { status: 304, headers });
+  const activity = result.records.filter((row) => row.type === "Appointment" || row.type === "Lead")
+    .sort((left, right) => right.savedAt.localeCompare(left.savedAt))
+    .slice(0, 50)
+    .map((row) => Object.fromEntries(activityFields.map((field) => [field, row[field]])));
+  return Response.json({ activity }, { headers });
 }
 
 async function readJson(request, limit = 8192) {
@@ -167,36 +188,47 @@ export function createApp({ assets, makeStore, loadAttendees, importAttendees })
       });
     }
 
-    const recordsRoute = path === "/api/records" || path === "/api/records/export";
+    const recordsRoute = path === "/api/records" || path === "/api/records/export" || path === "/api/records/notes";
     try {
-      if (request.method === "GET" && recordsRoute) {
+      if (request.method === "GET" && path === "/api/activity") return await getActivity(request, makeStore(env));
+      if (request.method === "GET" && (path === "/api/records" || path === "/api/records/export")) {
         if (path === "/api/records") return json(await makeStore(env).list());
         const type = url.searchParams.get("type");
         if (!Object.hasOwn(exportTypes, type)) return json({ error: "Choose Appointments or Leads." }, 400);
         return exportRecords((await makeStore(env).list()).records, exportTypes[type]);
       }
-      if (request.method !== "POST" || path === "/api/records/export") return json({ error: "Method not allowed." }, 405);
+      if (request.method !== "POST" || path === "/api/records/export" || path === "/api/activity") return json({ error: "Method not allowed." }, 405);
       if (request.headers.get("origin") !== (env.PUBLIC_ORIGIN || url.origin)) {
         return json({ error: "Open the booth website directly to continue." }, 403);
       }
-      const input = await readJson(request);
+      const input = await readJson(request, recordsRoute ? 16_384 : undefined);
       if (path === "/api/attendees/search") {
         return json({ matches: findAttendees(await loadAttendees(env), input?.field, input?.query) });
       }
       if (path === "/api/records") {
         const record = makeRecord(input);
-        await makeStore(env).append(record);
-        return json({ status: "saved" }, 201);
+        const saved = await makeStore(env).append(record);
+        return json({ status: "saved", record: { id: record.id, notes: saved?.notes ?? record.notes } }, 201);
+      }
+      if (path === "/api/records/notes") {
+        if (typeof input?.id !== "string" || !recordId.test(input.id)
+            || typeof input.notes !== "string" || typeof input.previousNotes !== "string") {
+          throw new InputError("Choose a record and enter conversation notes.");
+        }
+        const record = await makeStore(env).updateNotes(input.id.toLowerCase(), cleanNotes(input.notes), input.previousNotes);
+        return json({ status: "saved", record });
       }
       return json({ error: "Page not found." }, 404);
     } catch (error) {
       if (error instanceof InputError) return json({ error: error.message }, 400);
+      if (error instanceof NotesUpdateError) return json({ error: error.message }, error.status);
       const reason = String(error.message || error.name).replace(/(?:github_pat_|gh[oprsu]_)[\w_]+/gu, "[redacted]").slice(0, 180);
-      console.error(recordsRoute ? "Follow-up spreadsheet unavailable" : "Attendee lookup unavailable", reason);
+      console.error(recordsRoute || path === "/api/activity" ? "Follow-up spreadsheet unavailable" : "Attendee lookup unavailable", reason);
       const message = recordsRoute
         ? request.method === "POST" ? "Couldn’t save to the follow-up sheet. Check your connection and try again."
           : "Couldn’t load the follow-up sheet. Try again."
-        : "Attendee lookup is unavailable. You can enter the details manually.";
+        : path === "/api/activity" ? "Couldn’t refresh activity."
+          : "Attendee lookup is unavailable. You can enter the details manually.";
       return json({ error: message }, 503);
     }
   };
