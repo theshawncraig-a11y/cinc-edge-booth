@@ -1,5 +1,6 @@
 import { setupRecords } from "./records.js";
 import { setupActivity } from "./activity.js";
+import { setupRecordEditor } from "./record-editor.js";
 
 const select = (query) => document.querySelector(query);
 const all = (query) => [...document.querySelectorAll(query)];
@@ -107,7 +108,8 @@ function show(screen) {
   heading?.focus({ preventScroll: true });
 }
 
-const clearRecords = setupRecords({ show, openDialog, openNotes, formatTime, formatZone });
+const recordEditor = setupRecordEditor({ openDialog, post, formatTime, formatZone, commonZones, availableZones });
+const clearRecords = setupRecords({ show, openDialog, openNotes, formatTime, formatZone, ...recordEditor });
 const clearActivity = setupActivity({ show, formatTime, formatZone });
 
 function clearError(container) {

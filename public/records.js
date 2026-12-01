@@ -25,7 +25,7 @@ function savedDate(value) {
   return Number.isNaN(date.getTime()) ? "" : displaySaved.format(date);
 }
 
-export function setupRecords({ show, openDialog, openNotes, formatTime, formatZone }) {
+export function setupRecords({ show, openDialog, openNotes, formatTime, formatZone, openEditor, confirmDelete }) {
   const view = document.querySelector(".records");
   const find = (query) => view.querySelector(query);
   const list = find("[data-record-list]");
@@ -33,6 +33,7 @@ export function setupRecords({ show, openDialog, openNotes, formatTime, formatZo
   const message = find("[data-records-message]");
   const state = find("[data-records-state]");
   const retry = find("[data-records-retry]");
+  const feedback = find("[data-record-feedback]");
   const download = find("[data-export]");
   const share = find("[data-share]");
   const tabButtons = [...view.querySelectorAll("[data-record-type]")];
@@ -70,7 +71,7 @@ export function setupRecords({ show, openDialog, openNotes, formatTime, formatZo
       row.append(contacts);
     }
     const note = element("p", "", "note-text");
-    const edit = element("button", "", "text-action record-note-action");
+    const edit = element("button", "", "text-action");
     edit.type = "button";
     const renderNote = () => {
       note.textContent = record.notes || "";
@@ -85,7 +86,32 @@ export function setupRecords({ show, openDialog, openNotes, formatTime, formatZo
         renderNote();
       });
     });
-    row.append(note, edit);
+    const actions = element("div", "", "record-row-actions");
+    const editRecord = element("button", "Edit record", "text-action");
+    editRecord.type = "button";
+    editRecord.dataset.editRecord = record.id;
+    editRecord.setAttribute("aria-label", `Edit ${record.type.toLowerCase()} for ${name}`);
+    editRecord.addEventListener("click", () => openEditor(record, (saved) => {
+      records = records.map((entry) => entry.id === saved.id ? saved : entry);
+      render();
+      feedback.textContent = "Changes saved.";
+      const target = list.querySelector(`[data-edit-record="${CSS.escape(saved.id)}"]`) || find("h2");
+      target.focus({ preventScroll: true });
+    }));
+    actions.append(editRecord, edit);
+    if (record.type === "Appointment") {
+      const remove = element("button", "Delete", "text-action text-danger");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Delete appointment for ${name}`);
+      remove.addEventListener("click", () => confirmDelete(record, name, () => {
+        records = records.filter((entry) => entry.id !== record.id);
+        render();
+        feedback.textContent = "Appointment deleted.";
+        find("h2").focus({ preventScroll: true });
+      }));
+      actions.append(remove);
+    }
+    row.append(note, actions);
     return row;
   }
 
@@ -130,6 +156,7 @@ export function setupRecords({ show, openDialog, openNotes, formatTime, formatZo
     const request = new AbortController();
     pending = request;
     records = undefined;
+    feedback.textContent = "";
     spreadsheetUrl = undefined;
     list.replaceChildren();
     setMessage("Loading records…", "loading");
@@ -160,6 +187,7 @@ export function setupRecords({ show, openDialog, openNotes, formatTime, formatZo
   for (const tab of tabButtons) {
     tab.addEventListener("click", () => {
       activeType = tab.dataset.recordType;
+      feedback.textContent = "";
       tabButtons.forEach((button) => button.setAttribute("aria-pressed", String(tab === button)));
       render();
     });

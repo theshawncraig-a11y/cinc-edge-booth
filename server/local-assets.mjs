@@ -12,6 +12,7 @@ export async function assets(preview = false) {
     "/booth.css": { type: "text/css; charset=utf-8", body: await read("booth.css", "utf8") },
     "/booth.js": { type: "text/javascript; charset=utf-8", body: await read("booth.js", "utf8") },
     "/activity.js": { type: "text/javascript; charset=utf-8", body: await read("activity.js", "utf8") },
+    "/record-editor.js": { type: "text/javascript; charset=utf-8", body: await read("record-editor.js", "utf8") },
     "/records.js": { type: "text/javascript; charset=utf-8", body: await read("records.js", "utf8") },
     "/booth.webmanifest": { type: "application/manifest+json", body: await read("booth.webmanifest", "utf8") },
     "/cinc.png": { type: "image/png", body: await read("cinc.png") },

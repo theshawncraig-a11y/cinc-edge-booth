@@ -52,19 +52,29 @@ export function parseRecords(csv) {
   return records;
 }
 
-export class NotesUpdateError extends Error {
+export class RecordChangeError extends Error {
   constructor(message, status) {
     super(message);
     this.status = status;
   }
 }
 
+export function applyRecordChange(records, id, change) {
+  const index = records.findIndex((entry) => entry.id.toLowerCase() === id);
+  const original = records[index];
+  const record = change(original);
+  if (record === original) return { changed: false, record };
+  if (record) records[index] = record;
+  else records.splice(index, 1);
+  return { changed: true, record };
+}
+
 export function editRecordNotes(records, id, notes, previousNotes) {
   const record = records.find((entry) => entry.id.toLowerCase() === id);
-  if (!record) throw new NotesUpdateError("This record could not be found.", 404);
+  if (!record) throw new RecordChangeError("This record could not be found.", 404);
   if (record.notes === notes) return false;
   if (record.notes !== previousNotes) {
-    throw new NotesUpdateError("This note changed on another device. Reopen it from Records to see the latest version.", 409);
+    throw new RecordChangeError("This note changed on another device. Reopen Records to see the latest version.", 409);
   }
   record.notes = notes;
   return true;
@@ -188,6 +198,14 @@ export function createGitHubStore({
     async updateNotes(id, notes, previousNotes) {
       await mutate("Update EDGE booth conversation notes", (records) => editRecordNotes(records, id, notes, previousNotes));
       return { id, notes };
+    },
+    async changeRecord(id, change, message) {
+      let result;
+      await mutate(message, (records) => {
+        result = applyRecordChange(records, id, change);
+        return result.changed;
+      });
+      return result.record;
     }
   };
 }

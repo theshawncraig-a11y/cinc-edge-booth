@@ -173,6 +173,7 @@
           <a class="action action-secondary" data-export href="/api/records/export?type=appointment" download hidden>Export CSV</a>
           <button class="action action-secondary" type="button" data-share hidden>Share spreadsheet</button>
         </div>
+        <p class="muted record-feedback" role="status" data-record-feedback></p>
         <div class="records-state" data-records-state hidden>
           <p class="records-message" role="status" data-records-message></p>
           <button type="button" class="text-action" data-records-retry hidden>Try again</button>
@@ -305,6 +306,64 @@
       <label class="notes-field">Notes <textarea name="notes" rows="5" maxlength="2000"></textarea></label>
       <p class="error" role="alert" data-note-error hidden></p>
       <button type="submit" class="action action-primary">Save notes</button>
+    </form>
+  </dialog>
+
+  <dialog class="picker record-editor" data-dialog="record-edit" aria-labelledby="record-edit-title">
+    <form class="sheet" data-record-edit-form>
+      <div class="sheet-head">
+        <h2 id="record-edit-title">Edit record</h2>
+        <button type="button" class="close-button" data-close aria-label="Close editor">×</button>
+      </div>
+      <fieldset class="record-edit-fields" data-edit-fields>
+        <div class="name-fields">
+          <label>First name <input name="firstName" maxlength="254"></label>
+          <label>Last name <input name="lastName" maxlength="254"></label>
+        </div>
+        <label>Phone <input name="phone" type="tel" maxlength="60"></label>
+        <label>Email <input name="email" type="text" inputmode="email" maxlength="254"></label>
+        <label>Team name <input name="team" maxlength="254"></label>
+        <fieldset class="record-edit-fields record-edit-schedule" data-edit-schedule>
+          <legend>Appointment details</legend>
+          <div class="name-fields">
+            <label>Date <input name="date" type="date" required></label>
+            <label>Time <input name="time" type="time" required></label>
+          </div>
+          <label>Time zone <select name="zone" aria-label="Time zone" required></select></label>
+        </fieldset>
+        <label><span id="record-editor-staff" data-editor-rep-label>Staff member</span>
+          <select name="bookedBy" aria-labelledby="record-editor-staff">
+            <option value="">Choose staff</option>
+            <option value="Alvaro">Alvaro</option>
+            <option value="JB">JB</option>
+            <option value="Shawn">Shawn</option>
+          </select>
+        </label>
+        <label class="notes-field">Conversation notes <textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+      </fieldset>
+      <div class="record-editor-footer">
+        <p class="error" role="alert" data-edit-error hidden></p>
+        <button type="submit" class="action action-primary">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="picker" data-dialog="appointment-delete" aria-labelledby="appointment-delete-title">
+    <form class="sheet" data-appointment-delete-form>
+      <div class="sheet-head">
+        <h2 id="appointment-delete-title">Delete appointment?</h2>
+        <button type="button" class="close-button" data-close aria-label="Close delete confirmation">×</button>
+      </div>
+      <div class="delete-record-summary">
+        <strong data-delete-name></strong>
+        <p class="muted" data-delete-time></p>
+      </div>
+      <p class="muted">This removes the appointment from Records, Activity, and CSV exports.</p>
+      <p class="error" role="alert" data-delete-error hidden></p>
+      <div class="delete-actions">
+        <button type="button" class="action action-secondary" data-keep-appointment autofocus>Keep appointment</button>
+        <button type="submit" class="action action-danger">Delete appointment</button>
+      </div>
     </form>
   </dialog>
 </body>

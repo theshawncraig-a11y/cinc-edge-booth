@@ -51,10 +51,10 @@ body { margin: 0; min-width: 0; }
 body:has(.home:not([hidden]), .login, [data-screen="done"]:not([hidden])) { background: var(--navy); }
 body:has(dialog[open]) { overflow: hidden; }
 [hidden] { display: none !important; }
-:is(button, input, textarea) { min-width: 0; font: inherit; }
+:is(button, input, select, textarea) { min-width: 0; font: inherit; }
 button { color: inherit; cursor: pointer; }
 button:disabled { cursor: wait; opacity: .72; }
-:is(button, input, textarea, summary, a):focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+:is(button, input, select, textarea, summary, a):focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 h1, h2, h3, p, dl, dd, address { margin: 0; }
 
 .booth {
@@ -221,7 +221,7 @@ h1, h2, h3, p, dl, dd, address { margin: 0; }
 .contact-fields input { scroll-margin-block: 1rem 5rem; }
 .name-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
 label { display: grid; gap: .37rem; min-width: 0; font-size: .93rem; font-weight: 700; }
-input:not([type="hidden"]), textarea {
+input:not([type="hidden"]), select, textarea {
   width: 100%;
   min-height: 48px;
   padding: .55rem .7rem;
@@ -561,7 +561,38 @@ body[data-keyboard] .contact-footer { position: static; }
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
 }
-.record-note-action { justify-self: start; }
+.record-row-actions { display: flex; flex-wrap: wrap; gap: 0 1.05rem; }
+.record-feedback:empty { display: none; }
+.text-danger { color: var(--error); }
+.action-danger { background: var(--error); color: #fff; }
+.action-danger:hover { background: #7f1c20; }
+.record-edit-fields {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.record-edit-schedule {
+  margin-block: .15rem;
+  padding-block: .5rem .65rem;
+  border-block: 1px solid var(--line);
+}
+.record-edit-schedule legend { padding: 0 .45rem 0 0; font-weight: 700; }
+.record-editor-footer {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: .55rem;
+  padding: .65rem var(--right) var(--bottom) var(--left);
+  margin: 0 calc(0px - var(--right)) calc(0px - max(1rem, env(safe-area-inset-bottom))) calc(0px - var(--left));
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+.record-editor-footer .error, [data-delete-error] { margin: 0; }
+.delete-record-summary { padding: .65rem .75rem; border-left: 3px solid var(--line); background: var(--soft); }
+.delete-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
 .saved-notes { padding-inline: .7rem; border-left: 3px solid var(--line); }
 .saved-notes .note-text { margin-top: 0; }
 .sheet [data-note-error] { margin: 0; }

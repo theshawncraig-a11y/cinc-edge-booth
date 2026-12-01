@@ -1,10 +1,12 @@
-import { NotesUpdateError, writeRecords } from "./github.mjs";
+import { RecordChangeError, writeRecords } from "./github.mjs";
 
 export const contactFields = ["firstName", "lastName", "phone", "team", "email"];
 const staff = ["Alvaro", "JB", "Shawn"];
 const attendeeColumns = ["id", ...contactFields, "alternatePhone"];
 const recordId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu;
 const activityFields = ["id", "type", "firstName", "lastName", "team", "date", "time", "zone", "bookedBy", "savedAt"];
+const appointmentFields = ["date", "time", "zone"];
+const deleteSnapshotFields = ["firstName", "lastName", ...appointmentFields];
 
 class InputError extends Error {
   status = 400;
@@ -87,6 +89,37 @@ export function makeRecord(input, now = new Date()) {
     date, time, zone, bookedBy, attendeeId: plain(input.attendeeId, 40), savedAt: now.toISOString(),
     notes: cleanNotes(input.notes)
   };
+}
+
+function revisedRecord(record, changes, previous) {
+  if (!record) throw new RecordChangeError("This record could not be found.", 404);
+  const isAppointment = record.type === "Appointment";
+  const allowed = [...contactFields, "notes", "bookedBy", ...(isAppointment ? appointmentFields : [])];
+  const fields = Object.keys(changes);
+  if (fields.some((field) => !allowed.includes(field)
+      || typeof changes[field] !== "string" || !Object.hasOwn(previous, field) || typeof previous[field] !== "string")) {
+    throw new InputError("Choose valid fields to edit.");
+  }
+  if (!fields.length) return record;
+  const validated = makeRecord({ ...record, ...changes, kind: isAppointment ? "appointment" : "lead" });
+  const changed = fields.filter((field) => validated[field] !== record[field]);
+  if (changed.some((field) => record[field] !== previous[field])) {
+    throw new RecordChangeError("This record changed on another device. Reopen Records to see the latest version.", 409);
+  }
+  if (!changed.length) return record;
+  return { ...record, ...Object.fromEntries(changed.map((field) => [field, validated[field]])) };
+}
+
+function confirmedAppointmentDelete(record, previous) {
+  if (!record) return;
+  if (record.type !== "Appointment") throw new InputError("Only appointments can be deleted here.");
+  if (deleteSnapshotFields.some((field) => record[field] !== previous[field])) {
+    throw new RecordChangeError("This appointment changed on another device. Reopen Records before deleting it.", 409);
+  }
+}
+
+function isFieldMap(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 const baseHeaders = {
@@ -188,7 +221,7 @@ export function createApp({ assets, makeStore, loadAttendees, importAttendees })
       });
     }
 
-    const recordsRoute = path === "/api/records" || path === "/api/records/export" || path === "/api/records/notes";
+    const recordsRoute = path === "/api/records" || path.startsWith("/api/records/");
     try {
       if (request.method === "GET" && path === "/api/activity") return await getActivity(request, makeStore(env));
       if (request.method === "GET" && (path === "/api/records" || path === "/api/records/export")) {
@@ -201,7 +234,7 @@ export function createApp({ assets, makeStore, loadAttendees, importAttendees })
       if (request.headers.get("origin") !== (env.PUBLIC_ORIGIN || url.origin)) {
         return json({ error: "Open the booth website directly to continue." }, 403);
       }
-      const input = await readJson(request, recordsRoute ? 16_384 : undefined);
+      const input = await readJson(request, recordsRoute ? 32_768 : undefined);
       if (path === "/api/attendees/search") {
         return json({ matches: findAttendees(await loadAttendees(env), input?.field, input?.query) });
       }
@@ -218,14 +251,33 @@ export function createApp({ assets, makeStore, loadAttendees, importAttendees })
         const record = await makeStore(env).updateNotes(input.id.toLowerCase(), cleanNotes(input.notes), input.previousNotes);
         return json({ status: "saved", record });
       }
+      if (path === "/api/records/edit" || path === "/api/records/delete") {
+        if (typeof input?.id !== "string" || !recordId.test(input.id) || !isFieldMap(input.previous)) {
+          throw new InputError("Choose a saved record first.");
+        }
+        const id = input.id.toLowerCase();
+        if (path === "/api/records/delete") {
+          if (deleteSnapshotFields.some((field) => typeof input.previous[field] !== "string")) {
+            throw new InputError("Confirm the appointment details before deleting.");
+          }
+          await makeStore(env).changeRecord(id, (current) => confirmedAppointmentDelete(current, input.previous),
+            "Delete EDGE booth appointment");
+          return json({ status: "deleted", id });
+        }
+        if (!isFieldMap(input.changes)) throw new InputError("Choose fields to edit.");
+        const record = await makeStore(env).changeRecord(id, (current) => revisedRecord(current, input.changes, input.previous),
+          "Edit EDGE booth record");
+        return json({ status: "saved", record });
+      }
       return json({ error: "Page not found." }, 404);
     } catch (error) {
       if (error instanceof InputError) return json({ error: error.message }, 400);
-      if (error instanceof NotesUpdateError) return json({ error: error.message }, error.status);
+      if (error instanceof RecordChangeError) return json({ error: error.message }, error.status);
       const reason = String(error.message || error.name).replace(/(?:github_pat_|gh[oprsu]_)[\w_]+/gu, "[redacted]").slice(0, 180);
       console.error(recordsRoute || path === "/api/activity" ? "Follow-up spreadsheet unavailable" : "Attendee lookup unavailable", reason);
-      const message = recordsRoute
-        ? request.method === "POST" ? "Couldn’t save to the follow-up sheet. Check your connection and try again."
+      const message = path === "/api/records/delete" ? "Couldn’t delete the appointment. Try again."
+        : recordsRoute
+          ? request.method === "POST" ? "Couldn’t save to the follow-up sheet. Check your connection and try again."
           : "Couldn’t load the follow-up sheet. Try again."
         : path === "/api/activity" ? "Couldn’t refresh activity."
           : "Attendee lookup is unavailable. You can enter the details manually.";

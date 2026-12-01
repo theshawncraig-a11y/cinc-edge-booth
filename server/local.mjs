@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createRuntime } from "./runtime.mjs";
 import { assets, loginPage } from "./local-assets.mjs";
-import { blankCsv, editRecordNotes, parseRecords, writeRecords } from "./github.mjs";
+import { applyRecordChange, blankCsv, editRecordNotes, parseRecords, writeRecords } from "./github.mjs";
 
 const preview = process.argv.includes("--preview");
 const port = Number(process.env.PORT || 4180);
@@ -57,6 +57,14 @@ const demoStore = {
   async updateNotes(id, notes, previousNotes) {
     await updatePreview((records) => editRecordNotes(records, id, notes, previousNotes));
     return { id, notes };
+  },
+  async changeRecord(id, change) {
+    let result;
+    await updatePreview((records) => {
+      result = applyRecordChange(records, id, change);
+      return result.changed;
+    });
+    return result.record;
   }
 };
 const app = createRuntime({
